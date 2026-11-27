@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+.git
+.github
+.env
+.env.*
+tests
+vitest.config.ts
+*.log
+graphify-out

@@ -1,0 +1,16 @@
+services:
+  discord-welcome:
+    # 本機建置映像檔；若要直接從 GitHub 私人倉庫拉取 GHCR 映像，請改用下行 image 並註解 build:
+    build: .
+    # image: ghcr.io/<你的-github-帳號>/discord-welcome:latest
+    container_name: discord-welcome-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=3000
+      - DATA_DIR=/app/data
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
