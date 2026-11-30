@@ -1,0 +1,133 @@
+{
+    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-11-30T15:18:00+00:00",
+    "name": "Discord Welcome",
+    "author": "lingyu-ily@users.noreply.github.com",
+    "description": "Discord welcome & leave image card bot with customizable frames and web dashboard (compatible with Calagopus, Pterodactyl, and Pelican).",
+    "features": null,
+    "docker_images": {
+        "Node.js 22 (ptero-eggs)": "ghcr.io/ptero-eggs/yolks:nodejs_22",
+        "Node.js 22 (parkervcp)": "ghcr.io/parkervcp/yolks:nodejs_22"
+    },
+    "file_denylist": [],
+    "startup": "if [[ -d .git ]] && [[ \"{{AUTO_UPDATE}}\" == \"1\" ]]; then git pull && npm ci && npm run build; fi; if [[ ! -f dist/index.js ]]; then npm ci && npm run build; fi; PORT={{SERVER_PORT}} NODE_ENV=production node dist/index.js",
+    "config": {
+        "files": "{}",
+        "startup": "{\r\n    \"done\": \"[Web] Dashboard listening on\"\r\n}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\nset -e\n\napt-get update\napt-get install -y --no-install-recommends git curl ca-certificates\n\nmkdir -p /mnt/server\ncd /mnt/server\n\nGIT_BRANCH=\"${BRANCH:-main}\"\nDATA_PATH=\"${DATA_DIR:-./data}\"\n\n# Normalize Git repository URL\nREPO_URL=\"${GIT_ADDRESS}\"\nif [[ \"${REPO_URL}\" != *.git ]]; then\n    REPO_URL=\"${REPO_URL}.git\"\nfi\n\nif [[ -n \"${ACCESS_TOKEN}\" ]]; then\n    if [[ -n \"${USERNAME}\" ]]; then\n        AUTH_URL=\"https://${USERNAME}:${ACCESS_TOKEN}@${REPO_URL#https://}\"\n    else\n        AUTH_URL=\"https://x-access-token:${ACCESS_TOKEN}@${REPO_URL#https://}\"\n    fi\nelse\n    AUTH_URL=\"${REPO_URL}\"\nfi\n\nif [[ -d /mnt/server/.git ]]; then\n    echo \"[Install] Existing Git repository found, pulling latest changes...\"\n    git remote set-url origin \"${AUTH_URL}\"\n    git fetch origin \"${GIT_BRANCH}\"\n    git checkout \"${GIT_BRANCH}\"\n    git pull origin \"${GIT_BRANCH}\"\nelif [[ -z \"$(ls -A /mnt/server)\" ]]; then\n    echo \"[Install] Cloning repository (branch: ${GIT_BRANCH})...\"\n    git clone --single-branch --branch \"${GIT_BRANCH}\" \"${AUTH_URL}\" /mnt/server\nelse\n    echo \"[Install] Directory not empty (preserving existing data), cloning into temp directory...\"\n    rm -rf /tmp/discord-welcome-src\n    git clone --single-branch --branch \"${GIT_BRANCH}\" \"${AUTH_URL}\" /tmp/discord-welcome-src\n    cp -a /tmp/discord-welcome-src/. /mnt/server/\n    rm -rf /tmp/discord-welcome-src\nfi\n\necho \"[Install] Installing npm dependencies...\"\nif [[ -f /mnt/server/package-lock.json ]]; then\n    npm ci\nelse\n    npm install\nfi\n\necho \"[Install] Building server and web dashboard...\"\nnpm run build\n\nmkdir -p \"${DATA_PATH}/uploads/backgrounds\" \"${DATA_PATH}/uploads/frames\" \"${DATA_PATH}/fonts\"\n\nif [[ \"${DOWNLOAD_CJK_FONT:-1}\" == \"1\" ]]; then\n    if [[ -z \"$(find \"${DATA_PATH}/fonts\" -maxdepth 1 -type f \\( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \\) 2>/dev/null)\" ]]; then\n        echo \"[Install] Downloading Noto Sans CJK TC fonts for Chinese card rendering...\"\n        curl -fsSL -o \"${DATA_PATH}/fonts/NotoSansCJKtc-Regular.otf\" \\\n            \"https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/TraditionalChinese/NotoSansCJKtc-Regular.otf\" \\\n            || echo \"[Warn] Failed to download NotoSansCJKtc-Regular.otf\"\n        curl -fsSL -o \"${DATA_PATH}/fonts/NotoSansCJKtc-Bold.otf\" \\\n            \"https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/TraditionalChinese/NotoSansCJKtc-Bold.otf\" \\\n            || echo \"[Warn] Failed to download NotoSansCJKtc-Bold.otf\"\n    else\n        echo \"[Install] Custom fonts already present in ${DATA_PATH}/fonts, skipping download.\"\n    fi\nfi\n\necho \"[Install] Discord Welcome installation complete!\"\n",
+            "container": "node:22-bookworm-slim",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Discord Bot Token",
+            "description": "Discord 機器人 Token（請於 Discord Developer Portal 開啟 SERVER MEMBERS INTENT）。留空將以網頁預覽模式啟動。",
+            "env_variable": "DISCORD_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Admin Password",
+            "description": "網頁設定後台管理員登入密碼（正式環境請務必更換為強密碼）。",
+            "env_variable": "ADMIN_PASSWORD",
+            "default_value": "changeme",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:1",
+            "field_type": "text"
+        },
+        {
+            "name": "Session Secret",
+            "description": "Session Cookie 簽章密鑰（建議 32 字元以上隨機字串；留空將自動由 ADMIN_PASSWORD 衍生）。",
+            "env_variable": "SESSION_SECRET",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Data Directory",
+            "description": "設定檔、上傳圖片與自訂字體的儲存目錄。",
+            "env_variable": "DATA_DIR",
+            "default_value": "./data",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Git Repo Address",
+            "description": "Discord-Welcome 的 Git 儲存庫網址（HTTPS）。",
+            "env_variable": "GIT_ADDRESS",
+            "default_value": "https://github.com/lingyu-ily/Discord-Welcome.git",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Git Branch",
+            "description": "要拉取與建置的 Git 分支名稱。",
+            "env_variable": "BRANCH",
+            "default_value": "main",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Git Username",
+            "description": "私人儲存庫用的 GitHub 帳號（公開儲存庫請留空）。",
+            "env_variable": "USERNAME",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Git Access Token",
+            "description": "私人儲存庫用的 GitHub Personal Access Token（需具 contents:read 權限；公開儲存庫請留空）。",
+            "env_variable": "ACCESS_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string",
+            "field_type": "text"
+        },
+        {
+            "name": "Auto Update",
+            "description": "啟動時自動從 Git 拉取最新程式碼並重新建置（1 = 開啟，0 = 關閉）。",
+            "env_variable": "AUTO_UPDATE",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:0,1",
+            "field_type": "text"
+        },
+        {
+            "name": "Download CJK Font",
+            "description": "安裝時若 data/fonts 內無字體，自動下載 Noto Sans CJK TC 繁體中文字體（1 = 開啟，0 = 關閉）。",
+            "env_variable": "DOWNLOAD_CJK_FONT",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:0,1",
+            "field_type": "text"
+        }
+    ]
+}

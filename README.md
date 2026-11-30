@@ -94,6 +94,23 @@ docker compose pull && docker compose up -d
 
 ---
 
+## 4. 使用 Calagopus（或 Pterodactyl / Pelican）Egg 部署
+
+專案根目錄已提供相容 `PTDL_v2` 格式的 [egg-discord-welcome.json](./egg-discord-welcome.json)：
+
+1. 於 Calagopus 後台進入 **Admin → Nests → 選擇 Nest → Eggs → Import**，上傳 `egg-discord-welcome.json`（或透過 **Admin → Egg Repositories** 直接匯入此 Git 儲存庫）。
+2. 建立伺服器並分配一個 Port（會自動對應至網頁後台的 `PORT`）。
+3. 於 **Startup / Variables** 填入環境變數：
+   - `DISCORD_TOKEN`：Discord 機器人 Token（留空可先以網頁預覽模式啟動）。
+   - `ADMIN_PASSWORD`：網頁後台登入密碼（請務必更換預設值）。
+   - `SESSION_SECRET`：Session 簽章密鑰（選填）。
+   - 若儲存庫為私人倉庫，請填入 `USERNAME`（GitHub 帳號）與 `ACCESS_TOKEN`（具 `contents:read` 權限的 Personal Access Token）。
+   - `DOWNLOAD_CJK_FONT`：預設為 `1`，安裝時會自動下載 Noto Sans CJK TC 繁體中文字體至 `data/fonts/`。
+   - `AUTO_UPDATE`：設為 `1` 可在每次啟動時自動 `git pull` 並重新建置。
+4. 啟動伺服器後，即可透過 Calagopus 分配的 IP 與 Port 開啟網頁設定後台。
+
+---
+
 ## 本機開發指令
 
 ```bash
