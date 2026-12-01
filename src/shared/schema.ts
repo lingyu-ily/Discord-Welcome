@@ -24,6 +24,9 @@ export const backgroundConfigSchema = z.object({
   color2: hexColorSchema,
   gradientAngle: z.number().min(0).max(360),
   imageFile: safeFilenameSchema,
+  imagePosX: z.number().min(0).max(100),
+  imagePosY: z.number().min(0).max(100),
+  imageScale: z.number().min(1).max(3),
   overlayColor: hexColorSchema,
   overlayOpacity: z.number().min(0).max(0.95),
 });
@@ -42,12 +45,14 @@ export const frameConfigSchema = z.object({
 
 export const avatarConfigSchema = z.object({
   enabled: z.boolean(),
-  layout: z.enum(['left', 'center']),
+  layout: z.enum(['left', 'center', 'right']),
   shape: z.enum(['circle', 'rounded']),
   size: z.number().min(80).max(280),
   borderWidth: z.number().min(0).max(24),
   borderColor: hexColorSchema,
   shadow: z.boolean(),
+  offsetX: z.number().min(-600).max(600),
+  offsetY: z.number().min(-400).max(400),
 });
 
 export const textLineConfigSchema = z.object({
@@ -55,6 +60,9 @@ export const textLineConfigSchema = z.object({
   fontSize: z.number().min(12).max(110),
   color: hexColorSchema,
   bold: z.boolean(),
+  offsetX: z.number().min(-600).max(600),
+  offsetY: z.number().min(-400).max(400),
+  align: z.enum(['auto', 'left', 'center', 'right']),
 });
 
 export const cardConfigSchema = z.object({
@@ -70,6 +78,8 @@ export const cardConfigSchema = z.object({
   subtitle: textLineConfigSchema,
   footer: textLineConfigSchema,
   textShadow: z.boolean(),
+  textOffsetX: z.number().min(-600).max(600),
+  textOffsetY: z.number().min(-400).max(400),
 });
 
 export const guildConfigSchema = z.object({

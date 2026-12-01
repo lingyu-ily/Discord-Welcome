@@ -69,6 +69,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onSuccess }) => {
             {loading ? '驗證中...' : '登入後台'}
           </button>
         </form>
+
+        <div className="mt-6 text-center font-mono text-xs text-slate-500">
+          Discord Welcome v{__APP_VERSION__}
+        </div>
       </div>
     </div>
   );

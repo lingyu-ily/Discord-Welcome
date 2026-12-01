@@ -60,23 +60,23 @@ function drawCoverImage(
   targetY: number,
   targetW: number,
   targetH: number,
+  posX = 50,
+  posY = 50,
+  scale = 1,
 ): void {
   const imgRatio = img.width / img.height;
   const targetRatio = targetW / targetH;
-  let drawW = targetW;
-  let drawH = targetH;
-  let offsetX = targetX;
-  let offsetY = targetY;
-
-  if (imgRatio > targetRatio) {
-    drawH = targetH;
-    drawW = targetH * imgRatio;
-    offsetX = targetX - (drawW - targetW) / 2;
-  } else {
-    drawW = targetW;
-    drawH = targetW / imgRatio;
-    offsetY = targetY - (drawH - targetH) / 2;
-  }
+  const baseW = imgRatio > targetRatio ? targetH * imgRatio : targetW;
+  const baseH = imgRatio > targetRatio ? targetH : targetW / imgRatio;
+  const clampedScale = Math.max(1, scale);
+  const drawW = baseW * clampedScale;
+  const drawH = baseH * clampedScale;
+  const maxOffsetX = Math.max(0, drawW - targetW);
+  const maxOffsetY = Math.max(0, drawH - targetH);
+  const clampedPosX = Math.min(100, Math.max(0, posX));
+  const clampedPosY = Math.min(100, Math.max(0, posY));
+  const offsetX = targetX - maxOffsetX * (clampedPosX / 100);
+  const offsetY = targetY - maxOffsetY * (clampedPosY / 100);
 
   ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 }
@@ -136,7 +136,7 @@ function fitAndDrawText(
   x: number,
   y: number,
   maxWidth: number,
-  align: 'left' | 'center',
+  align: 'left' | 'center' | 'right',
   withShadow: boolean,
 ): void {
   const trimmed = renderedText.trim();
@@ -270,7 +270,17 @@ export async function renderCard(
     const bgPath = assetStore?.resolveAssetPath('backgrounds', background.imageFile) ?? null;
     const bgImg = await loadLocalImage(bgPath);
     if (bgImg) {
-      drawCoverImage(ctx, bgImg, 0, 0, width, height);
+      drawCoverImage(
+        ctx,
+        bgImg,
+        0,
+        0,
+        width,
+        height,
+        background.imagePosX,
+        background.imagePosY,
+        background.imageScale,
+      );
     } else {
       ctx.fillStyle = createAngleGradient(
         ctx,
@@ -383,15 +393,39 @@ export async function renderCard(
     { cfg: config.footer, text: footerText },
   ].filter((item) => item.text.trim().length > 0);
 
-  if (avatar.enabled && avatar.layout === 'left') {
+  const resolveTextLineAnchor = (
+    line: TextLineConfig,
+    boxLeft: number,
+    boxRight: number,
+    defaultAlign: 'left' | 'center' | 'right',
+  ): { x: number; align: 'left' | 'center' | 'right' } => {
+    const resolvedAlign = line.align === 'auto' ? defaultAlign : line.align;
+    const baseX =
+      resolvedAlign === 'left'
+        ? boxLeft
+        : resolvedAlign === 'right'
+          ? boxRight
+          : (boxLeft + boxRight) / 2;
+    return {
+      x: baseX + config.textOffsetX + line.offsetX,
+      align: resolvedAlign,
+    };
+  };
+
+  if (avatar.enabled && (avatar.layout === 'left' || avatar.layout === 'right')) {
+    const isRight = avatar.layout === 'right';
     const avatarSize = Math.min(avatar.size, innerH - 12);
-    const avatarCx = innerX + avatarSize / 2 + 12;
-    const avatarCy = height / 2;
-    drawAvatarAt(avatarCx, avatarCy, avatarSize);
+    const baseAvatarCx = isRight
+      ? width - padBase - avatarSize / 2 - 12
+      : innerX + avatarSize / 2 + 12;
+    const baseAvatarCy = height / 2;
+    drawAvatarAt(baseAvatarCx + avatar.offsetX, baseAvatarCy + avatar.offsetY, avatarSize);
 
     const gap = 40;
-    const textX = avatarCx + avatarSize / 2 + gap;
-    const textMaxW = Math.max(120, width - padBase - textX);
+    const boxLeft = isRight ? innerX : baseAvatarCx + avatarSize / 2 + gap;
+    const boxRight = isRight ? baseAvatarCx - avatarSize / 2 - gap : width - padBase;
+    const textMaxW = Math.max(120, boxRight - boxLeft);
+    const defaultAlign: 'left' | 'right' = isRight ? 'right' : 'left';
 
     const lineHeights = lines.map((l) => l.cfg.fontSize * 1.28);
     const totalH = lineHeights.reduce((acc, h) => acc + h, 0);
@@ -399,25 +433,26 @@ export async function renderCard(
 
     for (let i = 0; i < lines.length; i++) {
       const h = lineHeights[i];
+      const { x, align } = resolveTextLineAnchor(lines[i].cfg, boxLeft, boxRight, defaultAlign);
       fitAndDrawText(
         ctx,
         lines[i].cfg,
         lines[i].text,
-        textX,
-        cursorY + h / 2,
+        x,
+        cursorY + h / 2 + config.textOffsetY + lines[i].cfg.offsetY,
         textMaxW,
-        'left',
+        align,
         config.textShadow,
       );
       cursorY += h;
     }
   } else if (avatar.enabled && avatar.layout === 'center') {
     const avatarSize = Math.min(avatar.size, Math.round(innerH * 0.46));
-    const avatarCx = width / 2;
-    const avatarCy = innerY + avatarSize / 2 + 6;
-    drawAvatarAt(avatarCx, avatarCy, avatarSize);
+    const baseAvatarCx = width / 2;
+    const baseAvatarCy = innerY + avatarSize / 2 + 6;
+    drawAvatarAt(baseAvatarCx + avatar.offsetX, baseAvatarCy + avatar.offsetY, avatarSize);
 
-    const textAreaTop = avatarCy + avatarSize / 2 + 22;
+    const textAreaTop = baseAvatarCy + avatarSize / 2 + 22;
     const textAreaBottom = height - padBase;
     const availableH = Math.max(60, textAreaBottom - textAreaTop);
     const lineHeights = lines.map((l) => l.cfg.fontSize * 1.18);
@@ -425,20 +460,25 @@ export async function renderCard(
     const scale = totalH > availableH ? availableH / totalH : 1;
     let cursorY = textAreaTop + (availableH - totalH * scale) / 2;
 
+    const boxLeft = innerX + 12;
+    const boxRight = width - padBase - 12;
+    const textMaxW = Math.max(120, innerW - 24);
+
     for (let i = 0; i < lines.length; i++) {
       const scaledCfg: TextLineConfig = {
         ...lines[i].cfg,
         fontSize: Math.max(12, Math.round(lines[i].cfg.fontSize * scale)),
       };
       const h = lineHeights[i] * scale;
+      const { x, align } = resolveTextLineAnchor(lines[i].cfg, boxLeft, boxRight, 'center');
       fitAndDrawText(
         ctx,
         scaledCfg,
         lines[i].text,
-        width / 2,
-        cursorY + h / 2,
-        innerW - 24,
-        'center',
+        x,
+        cursorY + h / 2 + config.textOffsetY + lines[i].cfg.offsetY,
+        textMaxW,
+        align,
         config.textShadow,
       );
       cursorY += h;
@@ -448,16 +488,21 @@ export async function renderCard(
     const lineHeights = lines.map((l) => l.cfg.fontSize * 1.3);
     const totalH = lineHeights.reduce((acc, h) => acc + h, 0);
     let cursorY = height / 2 - totalH / 2;
+    const boxLeft = innerX + 12;
+    const boxRight = width - padBase - 12;
+    const textMaxW = Math.max(120, innerW - 24);
+
     for (let i = 0; i < lines.length; i++) {
       const h = lineHeights[i];
+      const { x, align } = resolveTextLineAnchor(lines[i].cfg, boxLeft, boxRight, 'center');
       fitAndDrawText(
         ctx,
         lines[i].cfg,
         lines[i].text,
-        width / 2,
-        cursorY + h / 2,
-        innerW - 24,
-        'center',
+        x,
+        cursorY + h / 2 + config.textOffsetY + lines[i].cfg.offsetY,
+        textMaxW,
+        align,
         config.textShadow,
       );
       cursorY += h;

@@ -186,9 +186,14 @@ export const App: React.FC = () => {
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-sm font-bold text-white sm:text-base">
-                Discord 歡迎／離開圖片設定後台
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-bold text-white sm:text-base">
+                  Discord 歡迎／離開圖片設定後台
+                </h1>
+                <span className="rounded-full border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-indigo-300">
+                  v{__APP_VERSION__}
+                </span>
+              </div>
               <div className="flex items-center gap-2 text-xs">
                 {botStatus?.connected ? (
                   <span className="inline-flex items-center gap-1 text-emerald-400">

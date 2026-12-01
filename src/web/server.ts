@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import multer from 'multer';
@@ -14,6 +15,24 @@ import type { AssetStore } from '../storage/assetStore.js';
 import type { BotService } from '../bot/client.js';
 import { renderCard } from '../renderer/cardRenderer.js';
 import { AuthManager, SESSION_COOKIE_NAME } from './auth.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function readAppVersion(): string {
+  try {
+    const pkgPath = path.resolve(__dirname, '../../package.json');
+    const raw = fs.readFileSync(pkgPath, 'utf8');
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === 'string' && parsed.version.trim()
+      ? parsed.version.trim()
+      : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const APP_VERSION = readAppVersion();
 
 export interface WebAppDeps {
   configStore: ConfigStore;
@@ -45,6 +64,7 @@ export function createWebApp(deps: WebAppDeps): Express {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      version: APP_VERSION,
       bot: bot.getStatus(),
     });
   });

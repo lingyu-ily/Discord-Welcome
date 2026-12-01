@@ -78,11 +78,17 @@ describe('renderCard', () => {
     );
     uploadedFrameFilename = savedFrame.filename;
 
-    // Generate a background PNG
+    // Generate a multi-color background PNG so crop/pan differences produce distinct pixels
     const bgCanvas = createCanvas(800, 400);
     const bctx = bgCanvas.getContext('2d');
     bctx.fillStyle = '#0ea5e9';
-    bctx.fillRect(0, 0, 800, 400);
+    bctx.fillRect(0, 0, 400, 200);
+    bctx.fillStyle = '#f97316';
+    bctx.fillRect(400, 0, 400, 200);
+    bctx.fillStyle = '#10b981';
+    bctx.fillRect(0, 200, 400, 200);
+    bctx.fillStyle = '#a855f7';
+    bctx.fillRect(400, 200, 400, 200);
     const savedBg = await assetStore.saveAsset(
       'backgrounds',
       'sky-bg.png',
@@ -145,6 +151,69 @@ describe('renderCard', () => {
 
     const dims = readPngDimensions(buf);
     expect(dims).toEqual({ width: 960, height: 480 });
+    expect(buf.length).toBeGreaterThan(2000);
+  });
+
+  it('produces distinct PNG outputs when background image crop/position changes', async () => {
+    const baseCfg = createDefaultWelcomeConfig();
+    baseCfg.background.type = 'image';
+    baseCfg.background.imageFile = uploadedBgFilename;
+    baseCfg.background.imageScale = 2;
+    baseCfg.background.imagePosX = 0;
+    baseCfg.background.imagePosY = 0;
+
+    const shiftedCfg = createDefaultWelcomeConfig();
+    shiftedCfg.background.type = 'image';
+    shiftedCfg.background.imageFile = uploadedBgFilename;
+    shiftedCfg.background.imageScale = 2;
+    shiftedCfg.background.imagePosX = 100;
+    shiftedCfg.background.imagePosY = 100;
+
+    const sampleCtx = {
+      user: '裁切測試',
+      username: 'crop_tester',
+      server: '測試伺服器',
+      memberCount: 10,
+    };
+
+    const bufTopLeft = await renderCard(baseCfg, sampleCtx, assetStore);
+    const bufBottomRight = await renderCard(shiftedCfg, sampleCtx, assetStore);
+
+    expect(readPngDimensions(bufTopLeft)).toEqual({ width: baseCfg.width, height: baseCfg.height });
+    expect(readPngDimensions(bufBottomRight)).toEqual({
+      width: shiftedCfg.width,
+      height: shiftedCfg.height,
+    });
+    expect(bufTopLeft.equals(bufBottomRight)).toBe(false);
+  });
+
+  it('renders right avatar layout and custom avatar/text offsets & alignments', async () => {
+    const cfg = createDefaultWelcomeConfig();
+    cfg.avatar.layout = 'right';
+    cfg.avatar.offsetX = -30;
+    cfg.avatar.offsetY = 20;
+    cfg.textOffsetX = 18;
+    cfg.textOffsetY = -12;
+    cfg.title.align = 'center';
+    cfg.title.offsetX = 10;
+    cfg.title.offsetY = -8;
+    cfg.subtitle.align = 'left';
+    cfg.footer.align = 'right';
+    cfg.footer.offsetY = 12;
+
+    const buf = await renderCard(
+      cfg,
+      {
+        user: '自訂排版測試',
+        username: 'layout_tester',
+        server: '測試伺服器',
+        memberCount: 77,
+      },
+      assetStore,
+    );
+
+    const dims = readPngDimensions(buf);
+    expect(dims).toEqual({ width: cfg.width, height: cfg.height });
     expect(buf.length).toBeGreaterThan(2000);
   });
 });

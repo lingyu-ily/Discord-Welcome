@@ -1,7 +1,8 @@
 export type BackgroundType = 'solid' | 'gradient' | 'image';
 export type FrameStyle = 'none' | 'solid' | 'gradient' | 'double' | 'neon' | 'custom';
-export type AvatarLayout = 'left' | 'center';
+export type AvatarLayout = 'left' | 'center' | 'right';
 export type AvatarShape = 'circle' | 'rounded';
+export type TextAlign = 'auto' | 'left' | 'center' | 'right';
 export type CardType = 'welcome' | 'leave';
 export type AssetCategory = 'backgrounds' | 'frames';
 
@@ -11,6 +12,9 @@ export interface BackgroundConfig {
   color2: string;
   gradientAngle: number;
   imageFile: string | null;
+  imagePosX: number;
+  imagePosY: number;
+  imageScale: number;
   overlayColor: string;
   overlayOpacity: number;
 }
@@ -35,6 +39,8 @@ export interface AvatarConfig {
   borderWidth: number;
   borderColor: string;
   shadow: boolean;
+  offsetX: number;
+  offsetY: number;
 }
 
 export interface TextLineConfig {
@@ -42,6 +48,9 @@ export interface TextLineConfig {
   fontSize: number;
   color: string;
   bold: boolean;
+  offsetX: number;
+  offsetY: number;
+  align: TextAlign;
 }
 
 export interface CardConfig {
@@ -57,6 +66,8 @@ export interface CardConfig {
   subtitle: TextLineConfig;
   footer: TextLineConfig;
   textShadow: boolean;
+  textOffsetX: number;
+  textOffsetY: number;
 }
 
 export interface GuildConfig {
@@ -107,6 +118,9 @@ export function createDefaultWelcomeConfig(): CardConfig {
       color2: '#0f172a',
       gradientAngle: 135,
       imageFile: null,
+      imagePosX: 50,
+      imagePosY: 50,
+      imageScale: 1,
       overlayColor: '#000000',
       overlayOpacity: 0.35,
     },
@@ -129,26 +143,39 @@ export function createDefaultWelcomeConfig(): CardConfig {
       borderWidth: 8,
       borderColor: '#38bdf8',
       shadow: true,
+      offsetX: 0,
+      offsetY: 0,
     },
     title: {
       text: 'WELCOME',
       fontSize: 54,
       color: '#38bdf8',
       bold: true,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     subtitle: {
       text: '{user}',
       fontSize: 44,
       color: '#ffffff',
       bold: true,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     footer: {
       text: '歡迎來到 {server}・第 {memberCount} 位成員',
       fontSize: 26,
       color: '#cbd5e1',
       bold: false,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     textShadow: true,
+    textOffsetX: 0,
+    textOffsetY: 0,
   };
 }
 
@@ -165,6 +192,9 @@ export function createDefaultLeaveConfig(): CardConfig {
       color2: '#1f2937',
       gradientAngle: 135,
       imageFile: null,
+      imagePosX: 50,
+      imagePosY: 50,
+      imageScale: 1,
       overlayColor: '#000000',
       overlayOpacity: 0.4,
     },
@@ -187,26 +217,39 @@ export function createDefaultLeaveConfig(): CardConfig {
       borderWidth: 8,
       borderColor: '#fb7185',
       shadow: true,
+      offsetX: 0,
+      offsetY: 0,
     },
     title: {
       text: 'GOODBYE',
       fontSize: 54,
       color: '#fda4af',
       bold: true,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     subtitle: {
       text: '{user}',
       fontSize: 44,
       color: '#ffffff',
       bold: true,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     footer: {
       text: '感謝曾參與 {server}・剩餘 {memberCount} 位成員',
       fontSize: 26,
       color: '#cbd5e1',
       bold: false,
+      offsetX: 0,
+      offsetY: 0,
+      align: 'auto',
     },
     textShadow: true,
+    textOffsetX: 0,
+    textOffsetY: 0,
   };
 }
 

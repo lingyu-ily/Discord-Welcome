@@ -4,6 +4,8 @@ import {
   Hash,
   Image as ImageIcon,
   MessageSquare,
+  Move,
+  RotateCcw,
   Trash2,
   Type,
   Upload,
@@ -19,8 +21,10 @@ import type {
   CardType,
   FrameStyle,
   GuildChannelSummary,
+  TextAlign,
   TextLineConfig,
 } from '../../../src/shared/types';
+import { BackgroundCropper } from './BackgroundCropper';
 
 interface CardEditorProps {
   type: CardType;
@@ -86,7 +90,13 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       const uploaded = await onUploadAsset(category, file);
       if (uploaded) {
         if (category === 'backgrounds') {
-          updateBg({ type: 'image', imageFile: uploaded.filename });
+          updateBg({
+            type: 'image',
+            imageFile: uploaded.filename,
+            imagePosX: 50,
+            imagePosY: 50,
+            imageScale: 1,
+          });
         } else {
           updateFrame({
             customFrameFile: uploaded.filename,
@@ -563,7 +573,12 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => updateBg({ imageFile: item.filename })}
+                        onClick={() =>
+                          updateBg({
+                            imageFile: item.filename,
+                            ...(selected ? {} : { imagePosX: 50, imagePosY: 50, imageScale: 1 }),
+                          })
+                        }
                         className="block w-full"
                       >
                         <img
@@ -590,6 +605,24 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             ) : (
               <p className="mt-2 text-xs text-slate-500">尚未上傳背景圖，請點擊上方按鈕上傳 PNG/JPG/WebP。</p>
             )}
+
+            {(() => {
+              const selectedBg = backgrounds.find(
+                (item) => item.filename === config.background.imageFile,
+              );
+              if (!selectedBg) return null;
+              return (
+                <BackgroundCropper
+                  imageUrl={selectedBg.url}
+                  cardWidth={config.width}
+                  cardHeight={config.height}
+                  posX={config.background.imagePosX}
+                  posY={config.background.imagePosY}
+                  scale={config.background.imageScale}
+                  onChange={(patch) => updateBg(patch)}
+                />
+              );
+            })()}
           </div>
         )}
       </section>
@@ -613,102 +646,160 @@ export const CardEditor: React.FC<CardEditorProps> = ({
         </div>
 
         {config.avatar.enabled && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs text-slate-300">排版位置</label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([
-                  { value: 'left', label: '左圖右文' },
-                  { value: 'center', label: '上圖下文' },
-                ] as Array<{ value: AvatarLayout; label: string }>).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => updateAvatar({ layout: opt.value })}
-                    className={`rounded-lg border py-1.5 text-xs ${
-                      config.avatar.layout === opt.value
-                        ? 'border-violet-400 bg-violet-500/15 text-violet-200'
-                        : 'border-slate-700 text-slate-400'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">排版位置</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { value: 'left', label: '左圖右文' },
+                    { value: 'center', label: '上圖下文' },
+                    { value: 'right', label: '右圖左文' },
+                  ] as Array<{ value: AvatarLayout; label: string }>).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => updateAvatar({ layout: opt.value })}
+                      className={`rounded-lg border py-1.5 text-xs ${
+                        config.avatar.layout === opt.value
+                          ? 'border-violet-400 bg-violet-500/15 text-violet-200'
+                          : 'border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-slate-300">頭像形狀</label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([
-                  { value: 'circle', label: '圓形' },
-                  { value: 'rounded', label: '圓角方形' },
-                ] as Array<{ value: AvatarShape; label: string }>).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => updateAvatar({ shape: opt.value })}
-                    className={`rounded-lg border py-1.5 text-xs ${
-                      config.avatar.shape === opt.value
-                        ? 'border-violet-400 bg-violet-500/15 text-violet-200'
-                        : 'border-slate-700 text-slate-400'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">頭像形狀</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    { value: 'circle', label: '圓形' },
+                    { value: 'rounded', label: '圓角方形' },
+                  ] as Array<{ value: AvatarShape; label: string }>).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => updateAvatar({ shape: opt.value })}
+                      className={`rounded-lg border py-1.5 text-xs ${
+                        config.avatar.shape === opt.value
+                          ? 'border-violet-400 bg-violet-500/15 text-violet-200'
+                          : 'border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-slate-300">
-                頭像大小 ({config.avatar.size}px)
-              </label>
-              <input
-                type="range"
-                min={100}
-                max={260}
-                step={5}
-                value={config.avatar.size}
-                onChange={(e) => updateAvatar({ size: Number(e.target.value) })}
-                className="w-full accent-violet-400"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-slate-300">
-                頭像邊框粗細 ({config.avatar.borderWidth}px)
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={20}
-                value={config.avatar.borderWidth}
-                onChange={(e) => updateAvatar({ borderWidth: Number(e.target.value) })}
-                className="w-full accent-violet-400"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-slate-300">頭像邊框顏色</label>
-              <input
-                type="color"
-                value={config.avatar.borderColor}
-                onChange={(e) => updateAvatar({ borderColor: e.target.value })}
-                className="h-9 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-1"
-              />
-            </div>
-
-            <div className="flex items-end pb-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">
+                  頭像大小 ({config.avatar.size}px)
+                </label>
                 <input
-                  type="checkbox"
-                  checked={config.avatar.shadow}
-                  onChange={(e) => updateAvatar({ shadow: e.target.checked })}
-                  className="accent-violet-400"
+                  type="range"
+                  min={100}
+                  max={260}
+                  step={5}
+                  value={config.avatar.size}
+                  onChange={(e) => updateAvatar({ size: Number(e.target.value) })}
+                  className="w-full accent-violet-400"
                 />
-                頭像立體陰影
-              </label>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">
+                  頭像邊框粗細 ({config.avatar.borderWidth}px)
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={20}
+                  value={config.avatar.borderWidth}
+                  onChange={(e) => updateAvatar({ borderWidth: Number(e.target.value) })}
+                  className="w-full accent-violet-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">頭像邊框顏色</label>
+                <input
+                  type="color"
+                  value={config.avatar.borderColor}
+                  onChange={(e) => updateAvatar({ borderColor: e.target.value })}
+                  className="h-9 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-1"
+                />
+              </div>
+
+              <div className="flex items-end pb-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={config.avatar.shadow}
+                    onChange={(e) => updateAvatar({ shadow: e.target.checked })}
+                    className="accent-violet-400"
+                  />
+                  頭像立體陰影
+                </label>
+              </div>
+            </div>
+
+            {/* 頭像位置微調 */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-300">
+                  <Move className="h-3.5 w-3.5" />
+                  頭像位置微調
+                </span>
+                <button
+                  type="button"
+                  disabled={config.avatar.offsetX === 0 && config.avatar.offsetY === 0}
+                  onClick={() => updateAvatar({ offsetX: 0, offsetY: 0 })}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 transition hover:border-violet-400/60 hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  重設位置
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                    <span>水平偏移 X</span>
+                    <span className="font-mono text-[11px] text-slate-300">
+                      {config.avatar.offsetX > 0 ? `+${config.avatar.offsetX}` : config.avatar.offsetX}px
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-Math.min(600, Math.round(config.width / 2))}
+                    max={Math.min(600, Math.round(config.width / 2))}
+                    step={2}
+                    value={config.avatar.offsetX}
+                    onChange={(e) => updateAvatar({ offsetX: Number(e.target.value) })}
+                    className="w-full accent-violet-400"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                    <span>垂直偏移 Y</span>
+                    <span className="font-mono text-[11px] text-slate-300">
+                      {config.avatar.offsetY > 0 ? `+${config.avatar.offsetY}` : config.avatar.offsetY}px
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-Math.min(400, Math.round(config.height / 2))}
+                    max={Math.min(400, Math.round(config.height / 2))}
+                    step={2}
+                    value={config.avatar.offsetY}
+                    onChange={(e) => updateAvatar({ offsetY: Number(e.target.value) })}
+                    className="w-full accent-violet-400"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -741,6 +832,61 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </label>
         </div>
 
+        {/* 文字整體位置微調 */}
+        <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
+              <Move className="h-3.5 w-3.5" />
+              文字區塊整體位置微調
+            </span>
+            <button
+              type="button"
+              disabled={config.textOffsetX === 0 && config.textOffsetY === 0}
+              onClick={() => update({ textOffsetX: 0, textOffsetY: 0 })}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 transition hover:border-amber-400/60 hover:text-amber-200 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RotateCcw className="h-3 w-3" />
+              重設整體位置
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                <span>整體水平偏移 X</span>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {config.textOffsetX > 0 ? `+${config.textOffsetX}` : config.textOffsetX}px
+                </span>
+              </label>
+              <input
+                type="range"
+                min={-Math.min(600, Math.round(config.width / 2))}
+                max={Math.min(600, Math.round(config.width / 2))}
+                step={2}
+                value={config.textOffsetX}
+                onChange={(e) => update({ textOffsetX: Number(e.target.value) })}
+                className="w-full accent-amber-400"
+              />
+            </div>
+            <div>
+              <label className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                <span>整體垂直偏移 Y</span>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {config.textOffsetY > 0 ? `+${config.textOffsetY}` : config.textOffsetY}px
+                </span>
+              </label>
+              <input
+                type="range"
+                min={-Math.min(400, Math.round(config.height / 2))}
+                max={Math.min(400, Math.round(config.height / 2))}
+                step={2}
+                value={config.textOffsetY}
+                onChange={(e) => update({ textOffsetY: Number(e.target.value) })}
+                className="w-full accent-amber-400"
+              />
+            </div>
+          </div>
+        </div>
+
         <div className="space-y-4">
           {([
             { key: 'title', label: '主標題文字' },
@@ -748,6 +894,8 @@ export const CardEditor: React.FC<CardEditorProps> = ({
             { key: 'footer', label: '底部說明文字' },
           ] as const).map(({ key, label }) => {
             const line = config[key];
+            const hasLinePosChange =
+              line.offsetX !== 0 || line.offsetY !== 0 || line.align !== 'auto';
             return (
               <div
                 key={key}
@@ -755,15 +903,30 @@ export const CardEditor: React.FC<CardEditorProps> = ({
               >
                 <div className="mb-2 flex items-center justify-between">
                   <label className="text-xs font-medium text-slate-200">{label}</label>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={line.bold}
-                      onChange={(e) => updateTextLine(key, { bold: e.target.checked })}
-                      className="accent-amber-400"
-                    />
-                    粗體
-                  </label>
+                  <div className="flex items-center gap-3">
+                    {hasLinePosChange && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateTextLine(key, { offsetX: 0, offsetY: 0, align: 'auto' })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:text-amber-200"
+                        title="重設此行位置與對齊"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        重設位置
+                      </button>
+                    )}
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={line.bold}
+                        onChange={(e) => updateTextLine(key, { bold: e.target.checked })}
+                        className="accent-amber-400"
+                      />
+                      粗體
+                    </label>
+                  </div>
                 </div>
 
                 <input
@@ -773,7 +936,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                   className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
                 />
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs text-slate-400">
                       字體大小 ({line.fontSize}px)
@@ -796,6 +959,67 @@ export const CardEditor: React.FC<CardEditorProps> = ({
                       value={line.color}
                       onChange={(e) => updateTextLine(key, { color: e.target.value })}
                       className="h-8 w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 p-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-400">對齊方式</label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {([
+                        { value: 'auto', label: '自動' },
+                        { value: 'left', label: '靠左' },
+                        { value: 'center', label: '置中' },
+                        { value: 'right', label: '靠右' },
+                      ] as Array<{ value: TextAlign; label: string }>).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateTextLine(key, { align: opt.value })}
+                          className={`rounded-md border py-1 text-[11px] transition ${
+                            line.align === opt.value
+                              ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                              : 'border-slate-700 text-slate-400 hover:border-slate-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-2.5">
+                  <div>
+                    <label className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>單行水平偏移 X</span>
+                      <span className="font-mono text-slate-300">
+                        {line.offsetX > 0 ? `+${line.offsetX}` : line.offsetX}px
+                      </span>
+                    </label>
+                    <input
+                      type="range"
+                      min={-Math.min(600, Math.round(config.width / 2))}
+                      max={Math.min(600, Math.round(config.width / 2))}
+                      step={2}
+                      value={line.offsetX}
+                      onChange={(e) => updateTextLine(key, { offsetX: Number(e.target.value) })}
+                      className="w-full accent-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>單行垂直偏移 Y</span>
+                      <span className="font-mono text-slate-300">
+                        {line.offsetY > 0 ? `+${line.offsetY}` : line.offsetY}px
+                      </span>
+                    </label>
+                    <input
+                      type="range"
+                      min={-Math.min(400, Math.round(config.height / 2))}
+                      max={Math.min(400, Math.round(config.height / 2))}
+                      step={2}
+                      value={line.offsetY}
+                      onChange={(e) => updateTextLine(key, { offsetY: Number(e.target.value) })}
+                      className="w-full accent-amber-400"
                     />
                   </div>
                 </div>
