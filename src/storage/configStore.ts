@@ -1,16 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createDefaultGuildConfig, type GuildConfig } from '../shared/types.js';
+import { createDefaultGuildConfig, type CardType, type GuildConfig } from '../shared/types.js';
 import { guildConfigSchema, normalizeGuildConfig } from '../shared/schema.js';
 
 interface ConfigFileShape {
   version: number;
   guilds: Record<string, GuildConfig>;
+  backgroundRotation?: Record<string, number>;
 }
 
 export class ConfigStore {
   private readonly filePath: string;
   private guilds: Record<string, GuildConfig> = {};
+  private backgroundRotation: Record<string, number> = {};
   private writeQueue: Promise<void> = Promise.resolve();
 
   constructor(dataDir: string) {
@@ -28,13 +30,23 @@ export class ConfigStore {
           next[guildId] = normalizeGuildConfig(rawCfg);
         }
       }
+      const nextRotation: Record<string, number> = {};
+      if (parsed.backgroundRotation && typeof parsed.backgroundRotation === 'object') {
+        for (const [key, value] of Object.entries(parsed.backgroundRotation)) {
+          if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+            nextRotation[key] = value;
+          }
+        }
+      }
       this.guilds = next;
+      this.backgroundRotation = nextRotation;
     } catch (err: unknown) {
       const code = (err as NodeJS.ErrnoException)?.code;
       if (code !== 'ENOENT') {
         console.warn('[ConfigStore] Failed to parse existing config.json, starting fresh:', err);
       }
       this.guilds = {};
+      this.backgroundRotation = {};
       await this.persist();
     }
   }
@@ -58,6 +70,21 @@ export class ConfigStore {
     return Object.keys(this.guilds);
   }
 
+  getRotationIndex(guildId: string, type: CardType): number {
+    const key = `${guildId}:${type}`;
+    const value = this.backgroundRotation[key];
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
+  }
+
+  async advanceRotationIndex(guildId: string, type: CardType, poolSize: number): Promise<number> {
+    if (poolSize <= 0) return 0;
+    const key = `${guildId}:${type}`;
+    const current = this.getRotationIndex(guildId, type) % poolSize;
+    this.backgroundRotation[key] = (current + 1) % poolSize;
+    await this.enqueuePersist();
+    return current;
+  }
+
   private enqueuePersist(): Promise<void> {
     this.writeQueue = this.writeQueue.then(() => this.persist());
     return this.writeQueue;
@@ -67,6 +94,7 @@ export class ConfigStore {
     const payload: ConfigFileShape = {
       version: 1,
       guilds: this.guilds,
+      backgroundRotation: this.backgroundRotation,
     };
     const json = JSON.stringify(payload, null, 2);
     const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;

@@ -17,6 +17,7 @@ import type {
 import type { ConfigStore } from '../storage/configStore.js';
 import type { AssetStore } from '../storage/assetStore.js';
 import { renderCard } from '../renderer/cardRenderer.js';
+import { resolveCardBackgroundForSend } from '../renderer/backgroundSelector.js';
 import { renderTemplate } from '../renderer/template.js';
 
 export interface BotService {
@@ -32,6 +33,7 @@ export class WelcomeBot implements BotService {
   private readonly assetStore: AssetStore;
   private connected = false;
   private lastError: string | null = null;
+  private readonly lastRandomBg = new Map<string, string>();
 
   constructor(token: string, configStore: ConfigStore, assetStore: AssetStore) {
     this.token = token.trim();
@@ -193,7 +195,15 @@ export class WelcomeBot implements BotService {
         avatarUrl,
       };
 
-      const pngBuffer = await renderCard(cardConfig, memberCtx, this.assetStore);
+      const effectiveConfig = await resolveCardBackgroundForSend(cardConfig, {
+        guildId: guild.id,
+        type,
+        configStore: this.configStore,
+        assetStore: this.assetStore,
+        lastRandomMap: this.lastRandomBg,
+      });
+
+      const pngBuffer = await renderCard(effectiveConfig, memberCtx, this.assetStore);
       const attachment = new AttachmentBuilder(pngBuffer, {
         name: `${type}-card.png`,
       });
@@ -244,7 +254,15 @@ export class WelcomeBot implements BotService {
       avatarUrl: botUser?.displayAvatarURL({ extension: 'png', size: 256 }) ?? null,
     };
 
-    const pngBuffer = await renderCard(cardConfig, memberCtx, this.assetStore);
+    const effectiveConfig = await resolveCardBackgroundForSend(cardConfig, {
+      guildId,
+      type,
+      configStore: this.configStore,
+      assetStore: this.assetStore,
+      lastRandomMap: this.lastRandomBg,
+    });
+
+    const pngBuffer = await renderCard(effectiveConfig, memberCtx, this.assetStore);
     const attachment = new AttachmentBuilder(pngBuffer, {
       name: `${type}-test.png`,
     });

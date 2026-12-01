@@ -76,6 +76,9 @@ describe('Web API & ConfigStore', () => {
     const rawWelcome = structuredClone(legacy.welcome) as Record<string, unknown>;
     delete rawWelcome.textOffsetX;
     delete rawWelcome.textOffsetY;
+    delete (rawWelcome.background as Record<string, unknown>).imageMode;
+    delete (rawWelcome.background as Record<string, unknown>).imageFiles;
+    delete (rawWelcome.background as Record<string, unknown>).imageCrops;
     delete (rawWelcome.background as Record<string, unknown>).imagePosX;
     delete (rawWelcome.background as Record<string, unknown>).imagePosY;
     delete (rawWelcome.background as Record<string, unknown>).imageScale;
@@ -86,6 +89,9 @@ describe('Web API & ConfigStore', () => {
     delete (rawWelcome.title as Record<string, unknown>).align;
 
     const normalized = normalizeGuildConfig({ welcome: rawWelcome });
+    expect(normalized.welcome.background.imageMode).toBe('fixed');
+    expect(normalized.welcome.background.imageFiles).toEqual([]);
+    expect(normalized.welcome.background.imageCrops).toEqual({});
     expect(normalized.welcome.background.imagePosX).toBe(50);
     expect(normalized.welcome.background.imagePosY).toBe(50);
     expect(normalized.welcome.background.imageScale).toBe(1);
@@ -114,6 +120,12 @@ describe('Web API & ConfigStore', () => {
     nextCfg.welcome.enabled = true;
     nextCfg.welcome.channelId = '222222222222222222';
     nextCfg.welcome.frame.style = 'neon';
+    nextCfg.welcome.background.imageMode = 'rotate';
+    nextCfg.welcome.background.imageFiles = ['bg-one.png', 'bg-two.png'];
+    nextCfg.welcome.background.imageCrops = {
+      'bg-one.png': { posX: 25, posY: 75, scale: 1.6 },
+      'bg-two.png': { posX: 60, posY: 40, scale: 1.2 },
+    };
     nextCfg.welcome.background.imagePosX = 25;
     nextCfg.welcome.background.imagePosY = 75;
     nextCfg.welcome.background.imageScale = 1.6;
@@ -140,6 +152,13 @@ describe('Web API & ConfigStore', () => {
     await reloadedStore.init();
     const persisted = reloadedStore.getGuildConfig(guildId);
     expect(persisted.welcome.channelId).toBe('222222222222222222');
+    expect(persisted.welcome.background.imageMode).toBe('rotate');
+    expect(persisted.welcome.background.imageFiles).toEqual(['bg-one.png', 'bg-two.png']);
+    expect(persisted.welcome.background.imageCrops['bg-two.png']).toEqual({
+      posX: 60,
+      posY: 40,
+      scale: 1.2,
+    });
     expect(persisted.welcome.background.imagePosX).toBe(25);
     expect(persisted.welcome.background.imageScale).toBe(1.6);
     expect(persisted.welcome.avatar.offsetY).toBe(15);
@@ -183,5 +202,17 @@ describe('Web API & ConfigStore', () => {
 
     const delOk = await agent.delete(`/api/assets/frames/${goodUpload.body.filename}`);
     expect(delOk.status).toBe(200);
+  });
+
+  it('persists background rotation index across ConfigStore restarts', async () => {
+    const guildId = '999999999999999999';
+    expect(await configStore.advanceRotationIndex(guildId, 'welcome', 3)).toBe(0);
+    expect(await configStore.advanceRotationIndex(guildId, 'welcome', 3)).toBe(1);
+
+    const reloaded = new ConfigStore(tmpDir);
+    await reloaded.init();
+    expect(reloaded.getRotationIndex(guildId, 'welcome')).toBe(2);
+    expect(await reloaded.advanceRotationIndex(guildId, 'welcome', 3)).toBe(2);
+    expect(await reloaded.advanceRotationIndex(guildId, 'welcome', 3)).toBe(0);
   });
 });

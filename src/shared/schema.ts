@@ -11,19 +11,29 @@ const hexColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, '必須為標準 6 碼色碼（例如 #38bdf8）');
 
-const safeFilenameSchema = z
+const assetFilenameSchema = z
   .string()
   .min(1)
   .max(200)
-  .regex(/^[a-zA-Z0-9._-]+$/, '檔名包含不合法字元')
-  .nullable();
+  .regex(/^[a-zA-Z0-9._-]+$/, '檔名包含不合法字元');
+
+const safeFilenameSchema = assetFilenameSchema.nullable();
+
+export const backgroundImageCropSchema = z.object({
+  posX: z.number().min(0).max(100),
+  posY: z.number().min(0).max(100),
+  scale: z.number().min(1).max(3),
+});
 
 export const backgroundConfigSchema = z.object({
   type: z.enum(['solid', 'gradient', 'image']),
   color1: hexColorSchema,
   color2: hexColorSchema,
   gradientAngle: z.number().min(0).max(360),
+  imageMode: z.enum(['fixed', 'rotate', 'random']),
   imageFile: safeFilenameSchema,
+  imageFiles: z.array(assetFilenameSchema).max(50),
+  imageCrops: z.record(assetFilenameSchema, backgroundImageCropSchema),
   imagePosX: z.number().min(0).max(100),
   imagePosY: z.number().min(0).max(100),
   imageScale: z.number().min(1).max(3),

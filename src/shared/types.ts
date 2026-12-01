@@ -1,4 +1,5 @@
 export type BackgroundType = 'solid' | 'gradient' | 'image';
+export type BackgroundImageMode = 'fixed' | 'rotate' | 'random';
 export type FrameStyle = 'none' | 'solid' | 'gradient' | 'double' | 'neon' | 'custom';
 export type AvatarLayout = 'left' | 'center' | 'right';
 export type AvatarShape = 'circle' | 'rounded';
@@ -6,12 +7,21 @@ export type TextAlign = 'auto' | 'left' | 'center' | 'right';
 export type CardType = 'welcome' | 'leave';
 export type AssetCategory = 'backgrounds' | 'frames';
 
+export interface BackgroundImageCrop {
+  posX: number;
+  posY: number;
+  scale: number;
+}
+
 export interface BackgroundConfig {
   type: BackgroundType;
   color1: string;
   color2: string;
   gradientAngle: number;
+  imageMode: BackgroundImageMode;
   imageFile: string | null;
+  imageFiles: string[];
+  imageCrops: Record<string, BackgroundImageCrop>;
   imagePosX: number;
   imagePosY: number;
   imageScale: number;
@@ -117,7 +127,10 @@ export function createDefaultWelcomeConfig(): CardConfig {
       color1: '#1e1b4b',
       color2: '#0f172a',
       gradientAngle: 135,
+      imageMode: 'fixed',
       imageFile: null,
+      imageFiles: [],
+      imageCrops: {},
       imagePosX: 50,
       imagePosY: 50,
       imageScale: 1,
@@ -191,7 +204,10 @@ export function createDefaultLeaveConfig(): CardConfig {
       color1: '#2e1065',
       color2: '#1f2937',
       gradientAngle: 135,
+      imageMode: 'fixed',
       imageFile: null,
+      imageFiles: [],
+      imageCrops: {},
       imagePosX: 50,
       imagePosY: 50,
       imageScale: 1,

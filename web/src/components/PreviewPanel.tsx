@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { RefreshCw, RotateCcw, Send } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Repeat, RotateCcw, Send, Shuffle } from 'lucide-react';
 import type { CardConfig, CardType } from '../../../src/shared/types';
 import { api } from '../api';
 
@@ -28,6 +28,62 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   const [rendering, setRendering] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewBgOverride, setPreviewBgOverride] = useState<string | null>(null);
+
+  const isMultiImageBg =
+    config.background.type === 'image' && config.background.imageMode !== 'fixed';
+  const imagePool = config.background.imageFiles;
+
+  // Reset local preview override when user switches focused image, mode, or tab
+  useEffect(() => {
+    setPreviewBgOverride(null);
+  }, [type, config.background.imageMode, config.background.imageFile, imagePool]);
+
+  const activePreviewFile = useMemo(() => {
+    if (!isMultiImageBg) return config.background.imageFile;
+    if (previewBgOverride && imagePool.includes(previewBgOverride)) {
+      return previewBgOverride;
+    }
+    if (config.background.imageFile && imagePool.includes(config.background.imageFile)) {
+      return config.background.imageFile;
+    }
+    return imagePool[0] ?? config.background.imageFile;
+  }, [isMultiImageBg, previewBgOverride, imagePool, config.background.imageFile]);
+
+  const effectivePreviewConfig = useMemo<CardConfig>(() => {
+    if (!isMultiImageBg || !activePreviewFile) return config;
+    const crop = config.background.imageCrops[activePreviewFile] ?? {
+      posX: 50,
+      posY: 50,
+      scale: 1,
+    };
+    return {
+      ...config,
+      background: {
+        ...config.background,
+        imageFile: activePreviewFile,
+        imagePosX: crop.posX,
+        imagePosY: crop.posY,
+        imageScale: crop.scale,
+      },
+    };
+  }, [config, isMultiImageBg, activePreviewFile]);
+
+  const handleCyclePreviewBg = () => {
+    if (imagePool.length <= 1) return;
+    const currentIdx = activePreviewFile ? imagePool.indexOf(activePreviewFile) : -1;
+    if (config.background.imageMode === 'rotate') {
+      const nextIdx = (currentIdx + 1) % imagePool.length;
+      setPreviewBgOverride(imagePool[nextIdx]);
+    } else {
+      const candidates =
+        activePreviewFile && imagePool.length >= 2
+          ? imagePool.filter((f) => f !== activePreviewFile)
+          : imagePool;
+      const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? imagePool[0];
+      setPreviewBgOverride(picked);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -36,7 +92,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
       setError(null);
       try {
         const blob = await api.fetchPreviewBlob(
-          config,
+          effectivePreviewConfig,
           {
             user: sampleUser || '小明',
             username: sampleUser || 'xiaoming',
@@ -63,7 +119,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [config, sampleUser, sampleCount, serverName]);
+  }, [effectivePreviewConfig, sampleUser, sampleCount, serverName]);
 
   useEffect(() => {
     return () => {
@@ -83,16 +139,40 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
   return (
     <div className="sticky top-20 space-y-4">
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-white">
             即時圖片預覽（{type === 'welcome' ? '歡迎卡片' : '離開卡片'}）
           </h2>
-          {rendering && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-indigo-300">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              渲染中...
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {isMultiImageBg && imagePool.length > 1 && (
+              <button
+                type="button"
+                onClick={handleCyclePreviewBg}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                title="僅切換即時預覽背景，不會影響目前設定"
+              >
+                {config.background.imageMode === 'rotate' ? (
+                  <>
+                    <Repeat className="h-3 w-3" />
+                    預覽下一張 (
+                    {Math.max(1, (activePreviewFile ? imagePool.indexOf(activePreviewFile) : 0) + 1)}/
+                    {imagePool.length})
+                  </>
+                ) : (
+                  <>
+                    <Shuffle className="h-3 w-3" />
+                    隨機預覽 ({imagePool.length} 張)
+                  </>
+                )}
+              </button>
+            )}
+            {rendering && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-indigo-300">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                渲染中...
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="relative flex min-h-[210px] items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] p-3">

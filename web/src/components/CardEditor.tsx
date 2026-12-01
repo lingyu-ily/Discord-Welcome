@@ -1,11 +1,17 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
   Frame,
   Hash,
   Image as ImageIcon,
   MessageSquare,
   Move,
+  Pin,
+  Repeat,
   RotateCcw,
+  Shuffle,
   Trash2,
   Type,
   Upload,
@@ -16,6 +22,8 @@ import type {
   AssetItem,
   AvatarLayout,
   AvatarShape,
+  BackgroundImageCrop,
+  BackgroundImageMode,
   BackgroundType,
   CardConfig,
   CardType,
@@ -90,12 +98,23 @@ export const CardEditor: React.FC<CardEditorProps> = ({
       const uploaded = await onUploadAsset(category, file);
       if (uploaded) {
         if (category === 'backgrounds') {
+          const isMultiMode = config.background.imageMode !== 'fixed';
+          const nextFiles = isMultiMode
+            ? config.background.imageFiles.includes(uploaded.filename)
+              ? config.background.imageFiles
+              : [...config.background.imageFiles, uploaded.filename]
+            : config.background.imageFiles;
           updateBg({
             type: 'image',
             imageFile: uploaded.filename,
+            imageFiles: nextFiles,
             imagePosX: 50,
             imagePosY: 50,
             imageScale: 1,
+            imageCrops: {
+              ...config.background.imageCrops,
+              [uploaded.filename]: { posX: 50, posY: 50, scale: 1 },
+            },
           });
         } else {
           updateFrame({
@@ -108,6 +127,117 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     } finally {
       setUploading(null);
     }
+  };
+
+  const getCropForFile = (filename: string): BackgroundImageCrop =>
+    config.background.imageCrops[filename] ?? { posX: 50, posY: 50, scale: 1 };
+
+  const handleBackgroundModeChange = (nextMode: BackgroundImageMode) => {
+    const bg = config.background;
+    if (bg.imageMode === nextMode) return;
+
+    if (nextMode === 'fixed') {
+      const targetFile = bg.imageFile ?? bg.imageFiles[0] ?? null;
+      const crop = targetFile ? getCropForFile(targetFile) : { posX: 50, posY: 50, scale: 1 };
+      updateBg({
+        imageMode: 'fixed',
+        imageFile: targetFile,
+        imagePosX: crop.posX,
+        imagePosY: crop.posY,
+        imageScale: crop.scale,
+      });
+      return;
+    }
+
+    const nextCrops = { ...bg.imageCrops };
+    if (bg.imageFile) {
+      nextCrops[bg.imageFile] = {
+        posX: bg.imagePosX,
+        posY: bg.imagePosY,
+        scale: bg.imageScale,
+      };
+    }
+    const nextFiles =
+      bg.imageFiles.length > 0
+        ? bg.imageFiles
+        : bg.imageFile
+          ? [bg.imageFile]
+          : [];
+    updateBg({
+      imageMode: nextMode,
+      imageFiles: nextFiles,
+      imageCrops: nextCrops,
+    });
+  };
+
+  const handleFocusBackground = (filename: string) => {
+    const crop = getCropForFile(filename);
+    updateBg({
+      imageFile: filename,
+      imagePosX: crop.posX,
+      imagePosY: crop.posY,
+      imageScale: crop.scale,
+    });
+  };
+
+  const handleToggleBackgroundInPool = (filename: string) => {
+    const bg = config.background;
+    const exists = bg.imageFiles.includes(filename);
+    if (exists) {
+      const nextFiles = bg.imageFiles.filter((f) => f !== filename);
+      const nextFocus = bg.imageFile === filename ? (nextFiles[0] ?? null) : bg.imageFile;
+      const crop = nextFocus ? getCropForFile(nextFocus) : { posX: 50, posY: 50, scale: 1 };
+      updateBg({
+        imageFiles: nextFiles,
+        imageFile: nextFocus,
+        imagePosX: crop.posX,
+        imagePosY: crop.posY,
+        imageScale: crop.scale,
+      });
+    } else {
+      const nextFiles = [...bg.imageFiles, filename];
+      const crop = getCropForFile(filename);
+      updateBg({
+        imageFiles: nextFiles,
+        imageFile: filename,
+        imagePosX: crop.posX,
+        imagePosY: crop.posY,
+        imageScale: crop.scale,
+      });
+    }
+  };
+
+  const handleMoveBackgroundInPool = (index: number, delta: -1 | 1) => {
+    const nextIndex = index + delta;
+    const files = [...config.background.imageFiles];
+    if (nextIndex < 0 || nextIndex >= files.length) return;
+    [files[index], files[nextIndex]] = [files[nextIndex], files[index]];
+    updateBg({ imageFiles: files });
+  };
+
+  const handleDeleteBackgroundAsset = (filename: string) => {
+    const bg = config.background;
+    const nextFiles = bg.imageFiles.filter((f) => f !== filename);
+    const nextCrops = { ...bg.imageCrops };
+    delete nextCrops[filename];
+    const nextFocus =
+      bg.imageFile === filename
+        ? bg.imageMode !== 'fixed'
+          ? (nextFiles[0] ?? null)
+          : null
+        : bg.imageFile;
+    const crop = nextFocus
+      ? (nextCrops[nextFocus] ?? { posX: 50, posY: 50, scale: 1 })
+      : { posX: 50, posY: 50, scale: 1 };
+    updateBg({
+      imageFile: nextFocus,
+      imageFiles: nextFiles,
+      imageCrops: nextCrops,
+      imagePosX: crop.posX,
+      imagePosY: crop.posY,
+      imageScale: crop.scale,
+    });
+    void onDeleteAsset('backgrounds', filename);
   };
 
   return (
@@ -533,98 +663,312 @@ export const CardEditor: React.FC<CardEditorProps> = ({
           </div>
         </div>
 
-        {config.background.type === 'image' && (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-200">背景圖片素材庫</span>
-              <div>
-                <input
-                  ref={bgInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleFileUpload('backgrounds', e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={uploading === 'backgrounds'}
-                  onClick={() => bgInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-slate-700"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  {uploading === 'backgrounds' ? '上傳中...' : '上傳背景圖'}
-                </button>
-              </div>
-            </div>
+        {config.background.type === 'image' && (() => {
+          const isMultiMode = config.background.imageMode !== 'fixed';
+          const bgMap = new Map(backgrounds.map((item) => [item.filename, item]));
+          const selectedPoolItems = config.background.imageFiles
+            .map((filename) => bgMap.get(filename))
+            .filter((item): item is AssetItem => Boolean(item));
+          const focusedFilename = isMultiMode
+            ? config.background.imageFile &&
+              config.background.imageFiles.includes(config.background.imageFile)
+              ? config.background.imageFile
+              : (selectedPoolItems[0]?.filename ?? null)
+            : config.background.imageFile;
+          const focusedBg = focusedFilename ? (bgMap.get(focusedFilename) ?? null) : null;
+          const focusedCrop = focusedFilename
+            ? isMultiMode
+              ? getCropForFile(focusedFilename)
+              : {
+                  posX: config.background.imagePosX,
+                  posY: config.background.imagePosY,
+                  scale: config.background.imageScale,
+                }
+            : { posX: 50, posY: 50, scale: 1 };
 
-            {backgrounds.length > 0 ? (
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {backgrounds.map((item) => {
-                  const selected = config.background.imageFile === item.filename;
-                  return (
-                    <div
-                      key={item.filename}
-                      className={`group relative overflow-hidden rounded-lg border ${
-                        selected ? 'border-emerald-400 ring-1 ring-emerald-400/50' : 'border-slate-700'
-                      }`}
-                    >
+          return (
+            <div className="mt-4 space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+              {/* 背景顯示模式切換 */}
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-200">背景切換模式</span>
+                  {isMultiMode && (
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
+                      已選 {selectedPoolItems.length} 張
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { value: 'fixed', label: '固定單張', icon: Pin },
+                    { value: 'rotate', label: '依序輪替', icon: Repeat },
+                    { value: 'random', label: '隨機切換', icon: Shuffle },
+                  ] as Array<{
+                    value: BackgroundImageMode;
+                    label: string;
+                    icon: React.ComponentType<{ className?: string }>;
+                  }>).map((modeOpt) => {
+                    const Icon = modeOpt.icon;
+                    const active = config.background.imageMode === modeOpt.value;
+                    return (
                       <button
+                        key={modeOpt.value}
                         type="button"
-                        onClick={() =>
-                          updateBg({
-                            imageFile: item.filename,
-                            ...(selected ? {} : { imagePosX: 50, imagePosY: 50, imageScale: 1 }),
-                          })
-                        }
-                        className="block w-full"
+                        onClick={() => handleBackgroundModeChange(modeOpt.value)}
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                          active
+                            ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
+                            : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                        }`}
                       >
-                        <img
-                          src={item.url}
-                          alt={item.filename}
-                          className="h-16 w-full object-cover"
-                        />
+                        <Icon className="h-3.5 w-3.5" />
+                        {modeOpt.label}
                       </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  {config.background.imageMode === 'fixed'
+                    ? '固定使用單一張指定的背景圖片。'
+                    : config.background.imageMode === 'rotate'
+                      ? '每次發送卡片時依序輪替下方已選圖片（#1 → #2 → ...），重啟後仍會接續進度。'
+                      : '每次發送卡片時從下方已選圖片中隨機挑選一張（2 張以上時自動避開連續重複）。'}
+                </p>
+              </div>
+
+              {/* 素材庫標題與操作 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+                <span className="text-xs font-medium text-slate-200">
+                  {isMultiMode ? '點擊素材庫圖片加入／移出清單' : '背景圖片素材庫'}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isMultiMode && backgrounds.length > 0 && (
+                    <>
                       <button
                         type="button"
                         onClick={() => {
-                          if (selected) updateBg({ imageFile: null });
-                          void onDeleteAsset('backgrounds', item.filename);
+                          const allFiles = backgrounds.map((b) => b.filename);
+                          const focus = config.background.imageFile && allFiles.includes(config.background.imageFile)
+                            ? config.background.imageFile
+                            : allFiles[0];
+                          const crop = getCropForFile(focus);
+                          updateBg({
+                            imageFiles: allFiles,
+                            imageFile: focus,
+                            imagePosX: crop.posX,
+                            imagePosY: crop.posY,
+                            imageScale: crop.scale,
+                          });
                         }}
-                        className="absolute right-1 top-1 rounded bg-slate-950/80 p-1 text-rose-400 opacity-0 transition group-hover:opacity-100"
-                        title="刪除背景"
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300 transition hover:border-emerald-500/60 hover:text-emerald-200"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        全選
                       </button>
-                    </div>
-                  );
-                })}
+                      <button
+                        type="button"
+                        disabled={config.background.imageFiles.length === 0}
+                        onClick={() => updateBg({ imageFiles: [], imageFile: null })}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300 transition hover:border-rose-500/60 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        清空
+                      </button>
+                    </>
+                  )}
+                  <input
+                    ref={bgInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleFileUpload('backgrounds', e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploading === 'backgrounds'}
+                    onClick={() => bgInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-slate-700"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploading === 'backgrounds' ? '上傳中...' : '上傳背景圖'}
+                  </button>
+                </div>
               </div>
-            ) : (
-              <p className="mt-2 text-xs text-slate-500">尚未上傳背景圖，請點擊上方按鈕上傳 PNG/JPG/WebP。</p>
-            )}
 
-            {(() => {
-              const selectedBg = backgrounds.find(
-                (item) => item.filename === config.background.imageFile,
-              );
-              if (!selectedBg) return null;
-              return (
+              {backgrounds.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {backgrounds.map((item) => {
+                    const poolIndex = config.background.imageFiles.indexOf(item.filename);
+                    const selected = isMultiMode
+                      ? poolIndex !== -1
+                      : config.background.imageFile === item.filename;
+                    return (
+                      <div
+                        key={item.filename}
+                        className={`group relative overflow-hidden rounded-lg border ${
+                          selected ? 'border-emerald-400 ring-1 ring-emerald-400/50' : 'border-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isMultiMode) {
+                              handleToggleBackgroundInPool(item.filename);
+                            } else {
+                              const crop = getCropForFile(item.filename);
+                              updateBg({
+                                imageFile: item.filename,
+                                ...(selected
+                                  ? {}
+                                  : {
+                                      imagePosX: crop.posX,
+                                      imagePosY: crop.posY,
+                                      imageScale: crop.scale,
+                                    }),
+                              });
+                            }
+                          }}
+                          className="block w-full"
+                        >
+                          <img
+                            src={item.url}
+                            alt={item.filename}
+                            className="h-16 w-full object-cover"
+                          />
+                        </button>
+                        {isMultiMode && selected && (
+                          <span className="pointer-events-none absolute left-1 top-1 inline-flex items-center justify-center rounded bg-emerald-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950 shadow">
+                            {config.background.imageMode === 'rotate' ? (
+                              `#${poolIndex + 1}`
+                            ) : (
+                              <Check className="h-3 w-3 stroke-[3]" />
+                            )}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBackgroundAsset(item.filename)}
+                          className="absolute right-1 top-1 rounded bg-slate-950/80 p-1 text-rose-400 opacity-0 transition group-hover:opacity-100"
+                          title="刪除背景"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  尚未上傳背景圖，請點擊上方按鈕上傳 PNG/JPG/WebP。
+                </p>
+              )}
+
+              {/* 已選清單與輪替排序（輪替／隨機模式） */}
+              {isMultiMode && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-200">
+                      {config.background.imageMode === 'rotate'
+                        ? '輪替順序清單（點擊可預覽與個別裁切）'
+                        : '隨機候選清單（點擊可預覽與個別裁切）'}
+                    </span>
+                  </div>
+                  {selectedPoolItems.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {selectedPoolItems.map((item, idx) => {
+                        const isFocused = focusedFilename === item.filename;
+                        return (
+                          <div
+                            key={item.filename}
+                            className={`flex items-center gap-1.5 rounded-lg border p-1 pr-1.5 transition ${
+                              isFocused
+                                ? 'border-emerald-400 bg-emerald-500/15'
+                                : 'border-slate-700 bg-slate-950/70'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleFocusBackground(item.filename)}
+                              className="flex items-center gap-1.5 text-left"
+                              title="點擊預覽並調整此圖片裁切"
+                            >
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                                #{idx + 1}
+                              </span>
+                              <img
+                                src={item.url}
+                                alt={item.filename}
+                                className="h-8 w-12 rounded object-cover"
+                              />
+                            </button>
+                            {config.background.imageMode === 'rotate' && selectedPoolItems.length > 1 && (
+                              <div className="flex items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveBackgroundInPool(idx, -1)}
+                                  className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                                  title="往前移"
+                                >
+                                  <ArrowLeft className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === selectedPoolItems.length - 1}
+                                  onClick={() => handleMoveBackgroundInPool(idx, 1)}
+                                  className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                                  title="往後移"
+                                >
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-amber-300/90">
+                      尚未選取任何背景圖，請點擊上方素材庫圖片加入清單（未選取時將改用漸層背景）。
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {focusedBg && (
                 <BackgroundCropper
-                  imageUrl={selectedBg.url}
+                  key={focusedBg.filename}
+                  imageUrl={focusedBg.url}
                   cardWidth={config.width}
                   cardHeight={config.height}
-                  posX={config.background.imagePosX}
-                  posY={config.background.imagePosY}
-                  scale={config.background.imageScale}
-                  onChange={(patch) => updateBg(patch)}
+                  posX={focusedCrop.posX}
+                  posY={focusedCrop.posY}
+                  scale={focusedCrop.scale}
+                  onChange={(patch) => {
+                    const nextPosX = patch.imagePosX ?? focusedCrop.posX;
+                    const nextPosY = patch.imagePosY ?? focusedCrop.posY;
+                    const nextScale = patch.imageScale ?? focusedCrop.scale;
+                    updateBg({
+                      imageFile: focusedBg.filename,
+                      imagePosX: nextPosX,
+                      imagePosY: nextPosY,
+                      imageScale: nextScale,
+                      imageCrops: {
+                        ...config.background.imageCrops,
+                        [focusedBg.filename]: {
+                          posX: nextPosX,
+                          posY: nextPosY,
+                          scale: nextScale,
+                        },
+                      },
+                    });
+                  }}
                 />
-              );
-            })()}
-          </div>
-        )}
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* 4. 使用者頭像設定 */}

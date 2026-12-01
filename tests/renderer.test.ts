@@ -9,7 +9,9 @@ import {
   type FrameStyle,
 } from '../src/shared/types.js';
 import { AssetStore } from '../src/storage/assetStore.js';
+import { ConfigStore } from '../src/storage/configStore.js';
 import { renderCard } from '../src/renderer/cardRenderer.js';
+import { resolveCardBackgroundForSend } from '../src/renderer/backgroundSelector.js';
 import { initFonts } from '../src/renderer/fonts.js';
 import { renderTemplate } from '../src/renderer/template.js';
 
@@ -215,5 +217,105 @@ describe('renderCard', () => {
     const dims = readPngDimensions(buf);
     expect(dims).toEqual({ width: cfg.width, height: cfg.height });
     expect(buf.length).toBeGreaterThan(2000);
+  });
+
+  it('resolves fixed, rotate (skipping missing files), and random (non-repeating) backgrounds with per-image crops', async () => {
+    const configStore = new ConfigStore(tmpDir);
+    await configStore.init();
+
+    // Save two additional solid-color backgrounds so rendered PNGs are clearly distinct
+    const redCanvas = createCanvas(400, 200);
+    const rctx = redCanvas.getContext('2d');
+    rctx.fillStyle = '#ef4444';
+    rctx.fillRect(0, 0, 400, 200);
+    const bgRed = await assetStore.saveAsset('backgrounds', 'red-bg.png', redCanvas.toBuffer('image/png'));
+
+    const greenCanvas = createCanvas(400, 200);
+    const gctx = greenCanvas.getContext('2d');
+    gctx.fillStyle = '#22c55e';
+    gctx.fillRect(0, 0, 400, 200);
+    const bgGreen = await assetStore.saveAsset('backgrounds', 'green-bg.png', greenCanvas.toBuffer('image/png'));
+
+    // 1. Fixed mode returns config unchanged
+    const fixedCfg = createDefaultWelcomeConfig();
+    fixedCfg.background.type = 'image';
+    fixedCfg.background.imageMode = 'fixed';
+    fixedCfg.background.imageFile = bgRed.filename;
+    fixedCfg.background.imageFiles = [bgGreen.filename];
+    const resolvedFixed = await resolveCardBackgroundForSend(fixedCfg, {
+      guildId: '111111111111111111',
+      type: 'welcome',
+      configStore,
+      assetStore,
+    });
+    expect(resolvedFixed.background.imageFile).toBe(bgRed.filename);
+
+    // 2. Rotate mode cycles in order, skips missing files, and applies per-image crops
+    const rotateCfg = createDefaultWelcomeConfig();
+    rotateCfg.background.type = 'image';
+    rotateCfg.background.imageMode = 'rotate';
+    rotateCfg.background.imageFiles = [bgRed.filename, 'deleted-missing.png', bgGreen.filename];
+    rotateCfg.background.imageCrops = {
+      [bgRed.filename]: { posX: 20, posY: 30, scale: 1.5 },
+      [bgGreen.filename]: { posX: 80, posY: 70, scale: 1.8 },
+    };
+
+    const first = await resolveCardBackgroundForSend(rotateCfg, {
+      guildId: '111111111111111111',
+      type: 'welcome',
+      configStore,
+      assetStore,
+    });
+    const second = await resolveCardBackgroundForSend(rotateCfg, {
+      guildId: '111111111111111111',
+      type: 'welcome',
+      configStore,
+      assetStore,
+    });
+    const third = await resolveCardBackgroundForSend(rotateCfg, {
+      guildId: '111111111111111111',
+      type: 'welcome',
+      configStore,
+      assetStore,
+    });
+
+    expect(first.background.imageFile).toBe(bgRed.filename);
+    expect(first.background.imagePosX).toBe(20);
+    expect(first.background.imageScale).toBe(1.5);
+    expect(second.background.imageFile).toBe(bgGreen.filename);
+    expect(second.background.imagePosX).toBe(80);
+    expect(second.background.imageScale).toBe(1.8);
+    expect(third.background.imageFile).toBe(bgRed.filename);
+
+    const sampleCtx = { user: '輪替測試', username: 'rot', server: 'Srv', memberCount: 5 };
+    const pngFirst = await renderCard(first, sampleCtx, assetStore);
+    const pngSecond = await renderCard(second, sampleCtx, assetStore);
+    expect(pngFirst.equals(pngSecond)).toBe(false);
+
+    // 3. Random mode avoids repeating the immediately previous image when >= 2 valid images exist
+    const randomCfg = createDefaultLeaveConfig();
+    randomCfg.background.type = 'image';
+    randomCfg.background.imageMode = 'random';
+    randomCfg.background.imageFiles = [bgRed.filename, bgGreen.filename];
+    const lastRandomMap = new Map<string, string>();
+
+    const r1 = await resolveCardBackgroundForSend(randomCfg, {
+      guildId: '111111111111111111',
+      type: 'leave',
+      configStore,
+      assetStore,
+      lastRandomMap,
+      rng: () => 0, // picks index 0 -> bgRed
+    });
+    const r2 = await resolveCardBackgroundForSend(randomCfg, {
+      guildId: '111111111111111111',
+      type: 'leave',
+      configStore,
+      assetStore,
+      lastRandomMap,
+      rng: () => 0, // bgRed excluded, must pick bgGreen
+    });
+    expect(r1.background.imageFile).toBe(bgRed.filename);
+    expect(r2.background.imageFile).toBe(bgGreen.filename);
   });
 });
